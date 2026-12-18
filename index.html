@@ -89,6 +89,11 @@ button.wide { width: 100%; }
 .m-moon { color: var(--suave); }
 .m-tide { text-align: right; }
 .m-bar { grid-column: 1 / -1; height: 6px; }
+
+.scroll { overflow-x: auto; }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.chip { min-height: 40px; padding: 0 14px; border-radius: 999px; font-size: 15px; background: transparent; border: 1px solid var(--linha); color: var(--suave); }
+.chip.on { background: var(--destaque); color: #04201c; border-color: var(--destaque); font-weight: 700; }
 </style>
 </head>
 <body>
@@ -105,7 +110,10 @@ const PT = {
     'preia-mar': 'Preia-mar',
     'baixa-mar': 'Baixa-mar',
   },
-  species: { robalo: 'Robalo', linguado: 'Linguado', dourada: 'Dourada' },
+  species: {
+    robalo: 'Robalo', linguado: 'Linguado', dourada: 'Dourada', baila: 'Baila', corvina: 'Corvina',
+    'peixe-porco': 'Peixe-porco', rainha: 'Rainha', sargo: 'Sargo', congro: 'Congro',
+  },
   factor: {
     phase: 'Maré',
     windKmh: 'Vento',
@@ -135,6 +143,7 @@ const PT = {
   },
   tide: { viva: 'Maré viva', morta: 'Maré morta', media: 'Maré média' },
   ui: {
+    speciesShown: 'Espécies a mostrar',
     nextDays: (n) => `Próximos ${n} dias`,
     day: 'Dia',
     monthTitle: 'Tendência do mês',
@@ -372,6 +381,48 @@ const SPECIES_RULES = {
     swellM: { weight: 1, range: [0, 1.2], falloff: 1.2 },
     pressureTrendHpa3h: { weight: 1, range: [-2, 2], falloff: 4 },
   },
+  baila: {
+    swellM: { weight: 3, range: [0.5, 1.8], falloff: 1.0 },
+    phase: { weight: 3, scores: { enchente: 1, vazante: 0.9, 'preia-mar': 0.4, 'baixa-mar': 0.4 } },
+    seaTempC: { weight: 2, range: [13, 20], falloff: 5 },
+    pressureTrendHpa3h: { weight: 2, range: [-4, -0.5], falloff: 3 },
+    windKmh: { weight: 1, range: [0, 25], falloff: 15 },
+  },
+  corvina: {
+    seaTempC: { weight: 3, range: [16, 24], falloff: 5 },
+    phase: { weight: 3, scores: { enchente: 1, 'preia-mar': 0.8, vazante: 0.7, 'baixa-mar': 0.3 } },
+    swellM: { weight: 2, range: [0, 1.2], falloff: 1.0 },
+    pressureTrendHpa3h: { weight: 1, range: [-3, 0], falloff: 3 },
+    windKmh: { weight: 1, range: [0, 20], falloff: 15 },
+  },
+  'peixe-porco': {
+    seaTempC: { weight: 3, range: [18, 25], falloff: 4 },
+    swellM: { weight: 3, range: [0, 0.8], falloff: 1.0 },
+    windKmh: { weight: 2, range: [0, 15], falloff: 15 },
+    phase: { weight: 1, scores: { 'preia-mar': 1, enchente: 0.8, vazante: 0.5, 'baixa-mar': 0.3 } },
+    pressureTrendHpa3h: { weight: 1, range: [-2, 2], falloff: 4 },
+  },
+  rainha: {
+    seaTempC: { weight: 3, range: [16, 23], falloff: 4 },
+    swellM: { weight: 3, range: [0, 0.8], falloff: 0.8 },
+    phase: { weight: 2, scores: { 'preia-mar': 1, enchente: 0.9, vazante: 0.5, 'baixa-mar': 0.3 } },
+    windKmh: { weight: 2, range: [0, 15], falloff: 15 },
+    pressureTrendHpa3h: { weight: 1, range: [-2, 2], falloff: 4 },
+  },
+  sargo: {
+    swellM: { weight: 3, range: [0.7, 1.8], falloff: 0.8 },
+    phase: { weight: 3, scores: { enchente: 1, 'preia-mar': 1, vazante: 0.5, 'baixa-mar': 0.3 } },
+    seaTempC: { weight: 2, range: [14, 20], falloff: 5 },
+    windKmh: { weight: 1, range: [0, 20], falloff: 15 },
+    pressureTrendHpa3h: { weight: 1, range: [-3, 1], falloff: 4 },
+  },
+  congro: {
+    seaTempC: { weight: 2, range: [12, 18], falloff: 5 },
+    phase: { weight: 2, scores: { vazante: 1, 'baixa-mar': 0.8, enchente: 0.6, 'preia-mar': 0.5 } },
+    swellM: { weight: 2, range: [0, 1.5], falloff: 1.2 },
+    pressureTrendHpa3h: { weight: 2, range: [-4, -0.5], falloff: 3 },
+    windKmh: { weight: 1, range: [0, 20], falloff: 15 },
+  },
 };
 
 const FACTORS = ['phase', 'windKmh', 'swellM', 'pressureTrendHpa3h', 'seaTempC'];
@@ -428,7 +479,8 @@ module.exports = { SPECIES_RULES, WIND_LIMIT_KMH, WIND_PENALTY, scoreSpecies };
 __mods['./scoring.js']=module.exports;})();
 (function(){var module={exports:{}};var exports=module.exports;function require(p){return __mods[p];}
 // Locais e capturas guardados no dispositivo (localStorage), mais validações.
-const SPECIES = ['robalo', 'linguado', 'dourada'];
+const SPECIES = ['robalo', 'linguado', 'dourada', 'baila', 'corvina', 'peixe-porco', 'rainha', 'sargo', 'congro'];
+const DEFAULT_SPECIES_SEL = ['robalo', 'linguado', 'dourada'];
 const BAITS = ['sardinha', 'coreano XL', 'casulo', 'ganso', 'cordel'];
 const CASTS = ['perto', 'longe'];
 
@@ -548,6 +600,17 @@ function createStore(getStorage) {
     savePremium(on) {
       return write('mareviva.premium', on ? '1' : '0');
     },
+    // Espécies mostradas em Hoje e na semana (pelo menos uma; desconhecidas ignoradas).
+    saveSpeciesSel(list) {
+      return write('mareviva.species', JSON.stringify(list));
+    },
+    loadSpeciesSel() {
+      let list;
+      try { list = JSON.parse(read('mareviva.species')); } catch { return [...DEFAULT_SPECIES_SEL]; }
+      if (!Array.isArray(list)) return [...DEFAULT_SPECIES_SEL];
+      const ok = SPECIES.filter((sp) => list.includes(sp));
+      return ok.length ? ok : [...DEFAULT_SPECIES_SEL];
+    },
     loadPremium() {
       return read('mareviva.premium') === '1';
     },
@@ -565,7 +628,7 @@ function createStore(getStorage) {
 const defaultStore = createStore(() => globalThis.localStorage);
 
 module.exports = {
-  SPECIES, BAITS, CASTS, DEFAULT_SPOTS,
+  SPECIES, DEFAULT_SPECIES_SEL, BAITS, CASTS, DEFAULT_SPOTS,
   isInPortugal, parseSizeCm, createStore,
   loadSpots: defaultStore.loadSpots,
   saveSpots: defaultStore.saveSpots,
@@ -573,6 +636,8 @@ module.exports = {
   loadPlace: defaultStore.loadPlace,
   savePremium: defaultStore.savePremium,
   loadPremium: defaultStore.loadPremium,
+  saveSpeciesSel: defaultStore.saveSpeciesSel,
+  loadSpeciesSel: defaultStore.loadSpeciesSel,
   loadCatches: defaultStore.loadCatches,
   addCatch: (c) => defaultStore.addCatch(c),
 };
@@ -940,6 +1005,7 @@ const state = {
   coordsDraft: { name: '', lat: '', lon: '' },
   editDraft: null,
   premium: false,
+  speciesSel: ['robalo', 'linguado', 'dourada'],
   revealMsg: false,
   premiumMsg: '',
   codeDraft: '',
@@ -1181,22 +1247,40 @@ function conditionsBlock(c, time) {
 
 /* ---------- separadores ---------- */
 
-const SPECIES_LIST = ['robalo', 'linguado', 'dourada'];
+
+// Escolhe que espécies aparecem em Hoje e na semana (pelo menos uma).
+function speciesPicker() {
+  return h('section', { class: 'card' },
+    h('h3', null, PT.ui.speciesShown),
+    h('div', { class: 'chips', role: 'group', 'aria-label': PT.ui.speciesShown }, store.SPECIES.map((sp) => {
+      const on = state.speciesSel.includes(sp);
+      return h('button', {
+        type: 'button', class: on ? 'chip on' : 'chip', 'aria-pressed': on ? 'true' : 'false',
+        onclick: () => {
+          const next = on ? state.speciesSel.filter((x) => x !== sp) : store.SPECIES.filter((x) => x === sp || state.speciesSel.includes(x));
+          if (!next.length) return;
+          state.speciesSel = next;
+          store.saveSpeciesSel(next);
+          render();
+        },
+      }, PT.species[sp]);
+    })));
+}
 
 function weekCard(hours) {
   const now = Date.now();
-  const per = SPECIES_LIST.map((sp) => view.dailyBest(hours, sp, now, PLAN.freeDays));
+  const per = state.speciesSel.map((sp) => view.dailyBest(hours, sp, now, PLAN.freeDays));
   if (!per[0].length) return null;
   return h('section', { class: 'card' },
     h('h3', null, PT.ui.nextDays(per[0].length)),
-    h('table', { class: 'week' },
-      h('thead', null, h('tr', null, h('th', null, PT.ui.day), SPECIES_LIST.map((sp) => h('th', null, PT.species[sp])))),
+    h('div', { class: 'scroll' }, h('table', { class: 'week' },
+      h('thead', null, h('tr', null, h('th', null, PT.ui.day), state.speciesSel.map((sp) => h('th', null, PT.species[sp])))),
       h('tbody', null, per[0].map((d, i) => h('tr', null,
         h('th', { scope: 'row' }, view.dayHeading(d.date, now)),
         per.map((list) => {
           const b = list[i] && list[i].best;
           return b ? h('td', { class: `cell ${view.bandOf(b.score)}` }, view.fmt1(b.score)) : h('td', { class: 'cell none' }, '–');
-        }))))),
+        })))))),
     h('p', { class: 'note' }, PT.msg.weekNote));
 }
 
@@ -1233,7 +1317,8 @@ function renderToday() {
     } else {
       const usable = cond.tideUsable(hours);
       const current = view.conditionsAt(hours, idx, usable);
-      for (const sp of ['robalo', 'linguado', 'dourada']) out.push(scoreCard(sp, hours, idx, current, usable));
+      out.push(speciesPicker());
+      for (const sp of state.speciesSel) out.push(scoreCard(sp, hours, idx, current, usable));
       out.push(weekCard(hours));
       out.push(conditionsBlock(current, hours[idx].time));
       out.push(h('p', { class: 'note' }, usable ? PT.msg.tideModel : PT.msg.tideUnavailable));
@@ -1248,7 +1333,7 @@ function catchForm() {
   const d = state.draft;
   const pick = (id, label, key, values, names) => h('select', { id, 'aria-label': label, onchange: (e) => { d[key] = e.target.value; } },
     values.map((v) => h('option', { value: v, selected: d[key] === v }, names[v])));
-  const species = pick('f-species', PT.ui.species, 'species', ['robalo', 'linguado', 'dourada'], PT.species);
+  const species = pick('f-species', PT.ui.species, 'species', store.SPECIES, PT.species);
   const size = h('input', {
     id: 'f-size', type: 'text', inputmode: 'decimal', placeholder: PT.ui.sizeHint, 'aria-label': PT.ui.size, value: d.size,
     oninput: (e) => { d.size = e.target.value; },
@@ -1482,6 +1567,7 @@ function start() {
   state.spots = store.loadSpots();
   state.catches = store.loadCatches();
   state.premium = store.loadPremium();
+  state.speciesSel = store.loadSpeciesSel();
   const fallback = store.loadPlace() || state.spots[0] || store.DEFAULT_SPOTS[0];
   state.place = fallback;
   render();
